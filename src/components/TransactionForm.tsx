@@ -11,27 +11,22 @@ import {
   StickyNote,
   CheckCircle2,
 } from 'lucide-react';
-import { Transaction, TransactionType } from '@/types/expense';
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, CATEGORIES } from '@/data/categories';
+import { Transaction, TransactionInput, TransactionType } from '@/types/expense';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/data/categories';
 import { getTodayDateString } from '@/utils/formatters';
 
 interface TransactionFormProps {
   editingTransaction: Transaction | null;
-  onSubmit: (data: {
-    type: TransactionType;
-    title: string;
-    amount: number;
-    date: string;
-    category: string;
-    note: string;
-  }) => void;
+  onSubmit: (data: TransactionInput) => Promise<boolean> | boolean;
   onCancelEdit: () => void;
+  isSubmitting?: boolean;
 }
 
 export const TransactionForm: React.FC<TransactionFormProps> = ({
   editingTransaction,
   onSubmit,
   onCancelEdit,
+  isSubmitting = false,
 }) => {
   const [type, setType] = useState<TransactionType>('expense');
   const [title, setTitle] = useState('');
@@ -72,14 +67,15 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const numAmount = parseFloat(amount);
     if (!title.trim() || isNaN(numAmount) || numAmount <= 0) {
       return;
     }
 
-    onSubmit({
+    const ok = await onSubmit({
       type,
       title: title.trim(),
       amount: numAmount,
@@ -88,7 +84,7 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
       note: note.trim(),
     });
 
-    if (!editingTransaction) {
+    if (ok && !editingTransaction) {
       resetForm();
     }
   };
@@ -242,13 +238,22 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
           </div>
         </div>
 
-        <button type="submit" className="submit-btn">
-          <CheckCircle2 size={19} />
-          <span>
-            {editingTransaction
-              ? 'മാറ്റങ്ങൾ സേവ് ചെയ്യുക (Update Entry)'
-              : 'കണക്കിൽ ചേർക്കുക (Save Entry)'}
-          </span>
+        <button type="submit" className="submit-btn" disabled={isSubmitting}>
+          {isSubmitting ? (
+            <>
+              <span className="inline-spinner" />
+              <span>സേവ് ചെയ്യുന്നു...</span>
+            </>
+          ) : (
+            <>
+              <CheckCircle2 size={19} />
+              <span>
+                {editingTransaction
+                  ? 'മാറ്റങ്ങൾ സേവ് ചെയ്യുക (Update Entry)'
+                  : 'കണക്കിൽ ചേർക്കുക (Save Entry)'}
+              </span>
+            </>
+          )}
         </button>
       </form>
     </section>

@@ -11,6 +11,7 @@ export interface Category {
 
 export interface Transaction {
   id: string;
+  userId?: string;
   type: TransactionType;
   title: string;
   amount: number;
@@ -18,6 +19,15 @@ export interface Transaction {
   date: string; // YYYY-MM-DD
   note?: string;
   createdAt: number;
+}
+
+export interface TransactionInput {
+  type: TransactionType;
+  title: string;
+  amount: number;
+  category: string;
+  date: string;
+  note: string;
 }
 
 export interface ToastNotification {

@@ -1,13 +1,15 @@
 'use client';
 
 import React from 'react';
-import { Wallet, Calendar, Download, Sun, Moon } from 'lucide-react';
+import { Wallet, Calendar, Download, Sun, Moon, LogOut, User } from 'lucide-react';
 
 interface HeaderProps {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   onExportCsv: () => void;
   currentDateText: string;
+  userEmail?: string;
+  onLogout?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -15,6 +17,8 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleTheme,
   onExportCsv,
   currentDateText,
+  userEmail,
+  onLogout,
 }) => {
   return (
     <header className="app-header">
@@ -33,6 +37,14 @@ export const Header: React.FC<HeaderProps> = ({
           <Calendar size={15} />
           <span>{currentDateText}</span>
         </div>
+
+        {userEmail && (
+          <div className="user-pill" title={userEmail}>
+            <User size={15} />
+            <span>{userEmail}</span>
+          </div>
+        )}
+
         <button
           type="button"
           className="icon-btn"
@@ -42,6 +54,7 @@ export const Header: React.FC<HeaderProps> = ({
           <Download size={17} />
           <span className="btn-label">CSV</span>
         </button>
+
         <button
           type="button"
           className="icon-btn"
@@ -51,6 +64,19 @@ export const Header: React.FC<HeaderProps> = ({
         >
           {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
         </button>
+
+        {onLogout && (
+          <button
+            type="button"
+            className="icon-btn logout-btn"
+            onClick={onLogout}
+            title="ലോഗൗട്ട് ചെയ്യുക (Logout)"
+            aria-label="Logout"
+          >
+            <LogOut size={17} />
+            <span className="btn-label">Logout</span>
+          </button>
+        )}
       </div>
     </header>
   );
