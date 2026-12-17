@@ -3,7 +3,7 @@
 -- Run this SQL in your Supabase Dashboard -> SQL Editor
 -- ============================================================================
 
--- 1. Create the transactions table
+-- 1. Create the transactions table (വരവ്-ചെലവ്)
 create table if not exists public.transactions (
   id uuid default gen_random_uuid() primary key,
   user_id uuid references auth.users(id) on delete cascade not null default auth.uid(),
@@ -20,7 +20,7 @@ create table if not exists public.transactions (
 create index if not exists transactions_user_date_idx
   on public.transactions (user_id, date desc, created_at desc);
 
--- 3. Grant table permissions to Supabase roles (fixes "permission denied for table transactions")
+-- 3. Grant table permissions to Supabase roles
 grant usage on schema public to anon, authenticated, service_role;
 grant select, insert, update, delete on table public.transactions to authenticated;
 grant all on table public.transactions to service_role;
@@ -54,6 +54,61 @@ create policy "Users can update their own transactions"
 drop policy if exists "Users can delete their own transactions" on public.transactions;
 create policy "Users can delete their own transactions"
   on public.transactions
+  for delete
+  to authenticated
+  using (auth.uid() = user_id);
+
+-- ============================================================================
+-- 6. Create the debts table (കടം - കൊടുക്കാനുള്ളതും കിട്ടാനുള്ളതും)
+-- Completely separate from main income/expense transactions
+-- ============================================================================
+create table if not exists public.debts (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references auth.users(id) on delete cascade not null default auth.uid(),
+  debt_type text not null check (debt_type in ('receivable', 'payable')),
+  person_name text not null check (char_length(trim(person_name)) > 0),
+  amount numeric(12, 2) not null check (amount > 0),
+  date date not null,
+  due_date date,
+  note text default '',
+  status text not null default 'pending' check (status in ('pending', 'settled')),
+  settled_at timestamptz,
+  created_at timestamptz default now() not null
+);
+
+create index if not exists debts_user_date_idx
+  on public.debts (user_id, status, date desc, created_at desc);
+
+grant select, insert, update, delete on table public.debts to authenticated;
+grant all on table public.debts to service_role;
+
+alter table public.debts enable row level security;
+
+drop policy if exists "Users can view their own debts" on public.debts;
+create policy "Users can view their own debts"
+  on public.debts
+  for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "Users can insert their own debts" on public.debts;
+create policy "Users can insert their own debts"
+  on public.debts
+  for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users can update their own debts" on public.debts;
+create policy "Users can update their own debts"
+  on public.debts
+  for update
+  to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users can delete their own debts" on public.debts;
+create policy "Users can delete their own debts"
+  on public.debts
   for delete
   to authenticated
   using (auth.uid() = user_id);

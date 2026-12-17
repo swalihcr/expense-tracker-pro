@@ -3,7 +3,17 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import type { User } from '@supabase/supabase-js';
-import { Transaction, TransactionInput, FilterType, ToastNotification } from '@/types/expense';
+import {
+  Transaction,
+  TransactionInput,
+  FilterType,
+  ToastNotification,
+  Debt,
+  DebtInput,
+  DebtStatus,
+  AppTab,
+} from '@/types/expense';
+import { Wallet, HandCoins } from 'lucide-react';
 import { getDefaultSampleTransactions } from '@/data/categories';
 import { getTodayDateString } from '@/utils/formatters';
 import { exportTransactionsToCsv } from '@/utils/exportCsv';
@@ -16,12 +26,20 @@ import {
   deleteTransactionById,
   deleteAllUserTransactions,
 } from '@/lib/transactionsService';
+import {
+  fetchUserDebts,
+  createDebt,
+  updateDebt,
+  updateDebtStatus,
+  deleteDebtById,
+} from '@/lib/debtsService';
 import { useTheme } from '@/hooks/useTheme';
 import { Header } from '@/components/Header';
 import { SummaryCards } from '@/components/SummaryCards';
 import { TransactionForm } from '@/components/TransactionForm';
 import { CategoryBreakdown } from '@/components/CategoryBreakdown';
 import { DailyTransactions } from '@/components/DailyTransactions';
+import { KadamSection } from '@/components/KadamSection';
 import { Toast } from '@/components/Toast';
 import { SupabaseSetupNotice } from '@/components/SupabaseSetupNotice';
 
@@ -32,11 +50,15 @@ export default function ExpenseTrackerPage() {
 
   const [authLoading, setAuthLoading] = useState(true);
   const [dataLoading, setDataLoading] = useState(false);
+  const [debtsLoading, setDebtsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDebtSubmitting, setIsDebtSubmitting] = useState(false);
   const [user, setUser] = useState<User | null>(null);
 
+  const [activeTab, setActiveTab] = useState<AppTab>('transactions');
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  const [debts, setDebts] = useState<Debt[]>([]);
 
   // Filters state
   const [searchQuery, setSearchQuery] = useState('');
@@ -69,6 +91,19 @@ export default function ExpenseTrackerPage() {
     }
   }, [showToast]);
 
+  const loadDebts = useCallback(async () => {
+    setDebtsLoading(true);
+    try {
+      const rows = await fetchUserDebts();
+      setDebts(rows);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'കടം കണക്കുകൾ ലോഡ് ചെയ്യുന്നതിൽ പിശക്';
+      showToast(`പിശക്: ${msg}`, 'danger');
+    } finally {
+      setDebtsLoading(false);
+    }
+  }, [showToast]);
+
   // Check Auth Session & Subscribe to Auth Changes
   useEffect(() => {
     if (!configured) {
@@ -94,6 +129,7 @@ export default function ExpenseTrackerPage() {
       setUser(session.user);
       setAuthLoading(false);
       loadTransactions();
+      loadDebts();
     });
 
     const {
@@ -103,6 +139,7 @@ export default function ExpenseTrackerPage() {
       if (!session?.user) {
         setUser(null);
         setTransactions([]);
+        setDebts([]);
         router.replace('/login');
       } else {
         setUser(session.user);
@@ -113,7 +150,7 @@ export default function ExpenseTrackerPage() {
       active = false;
       subscription.unsubscribe();
     };
-  }, [configured, router, loadTransactions]);
+  }, [configured, router, loadTransactions, loadDebts]);
 
   // Logout Handler
   const handleLogout = async () => {
@@ -305,66 +342,167 @@ export default function ExpenseTrackerPage() {
           onLogout={handleLogout}
         />
 
-        {/* Top Summary Cards */}
-        <SummaryCards
-          balance={balance}
-          totalIncome={totalIncome}
-          totalExpense={totalExpense}
-          todayExpense={todayExpense}
-          incomeCount={incomeCount}
-          totalCount={transactions.length}
-        />
+        {/* Mode Switcher Tabs: Varavu-Chelavu vs Kadam (Separate) */}
+        <div className="mode-tabs-bar" role="tablist" aria-label="Dashboard Sections">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'transactions'}
+            className={`mode-tab ${activeTab === 'transactions' ? 'active' : ''}`}
+            onClick={() => setActiveTab('transactions')}
+          >
+            <Wallet size={17} />
+            <span>വരവ്-ചെലവ് (Income & Expense)</span>
+          </button>
 
-        {/* Main Content Grid */}
-        <main className="main-grid">
-          {/* Left Column: Add/Edit Transaction & Category Breakdown */}
-          <div className="left-col">
-            <TransactionForm
-              editingTransaction={editingTransaction}
-              onSubmit={handleFormSubmit}
-              onCancelEdit={() => setEditingTransaction(null)}
-              isSubmitting={isSubmitting}
-            />
-
-            <CategoryBreakdown
-              transactions={transactions}
-              selectedCategory={filterCategory}
-              onSelectCategory={handleSelectCategory}
-            />
-          </div>
-
-          {/* Right Column: Filters & Daily Transactions List */}
-          <div className="right-col">
-            {dataLoading ? (
-              <section className="glass-card">
-                <div className="loading-screen" style={{ minHeight: '280px' }}>
-                  <div className="spinner" />
-                  <span>കണക്കുകൾ ലോഡ് ചെയ്യുന്നു...</span>
-                </div>
-              </section>
-            ) : (
-              <DailyTransactions
-                transactions={transactions}
-                searchQuery={searchQuery}
-                onSearchChange={setSearchQuery}
-                filterType={filterType}
-                onFilterTypeChange={setFilterType}
-                filterCategory={filterCategory}
-                onFilterCategoryChange={setFilterCategory}
-                filterDate={filterDate}
-                onFilterDateChange={setFilterDate}
-                onClearDateFilter={() => setFilterDate('')}
-                onLoadSample={handleLoadSample}
-                onClearAll={handleClearAll}
-                onEdit={(tx) => {
-                  setEditingTransaction(tx);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                onDelete={handleDeleteTransaction}
-              />
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'kadam'}
+            className={`mode-tab ${activeTab === 'kadam' ? 'active' : ''}`}
+            onClick={() => setActiveTab('kadam')}
+          >
+            <HandCoins size={17} />
+            <span>കടം (Kadam)</span>
+            {debts.filter((d) => d.status === 'pending').length > 0 && (
+              <span className="mode-tab-badge">
+                {debts.filter((d) => d.status === 'pending').length}
+              </span>
             )}
-          </div>
-        </main>
+          </button>
+        </div>
+
+        {activeTab === 'transactions' ? (
+          <>
+            {/* Top Summary Cards */}
+            <SummaryCards
+              balance={balance}
+              totalIncome={totalIncome}
+              totalExpense={totalExpense}
+              todayExpense={todayExpense}
+              incomeCount={incomeCount}
+              totalCount={transactions.length}
+            />
+
+            {/* Main Content Grid */}
+            <main className="main-grid">
+              {/* Left Column: Add/Edit Transaction & Category Breakdown */}
+              <div className="left-col">
+                <TransactionForm
+                  editingTransaction={editingTransaction}
+                  onSubmit={handleFormSubmit}
+                  onCancelEdit={() => setEditingTransaction(null)}
+                  isSubmitting={isSubmitting}
+                />
+
+                <CategoryBreakdown
+                  transactions={transactions}
+                  selectedCategory={filterCategory}
+                  onSelectCategory={handleSelectCategory}
+                />
+              </div>
+
+              {/* Right Column: Filters & Daily Transactions List */}
+              <div className="right-col">
+                {dataLoading ? (
+                  <section className="glass-card">
+                    <div className="loading-screen" style={{ minHeight: '280px' }}>
+                      <div className="spinner" />
+                      <span>കണക്കുകൾ ലോഡ് ചെയ്യുന്നു...</span>
+                    </div>
+                  </section>
+                ) : (
+                  <DailyTransactions
+                    transactions={transactions}
+                    searchQuery={searchQuery}
+                    onSearchChange={setSearchQuery}
+                    filterType={filterType}
+                    onFilterTypeChange={setFilterType}
+                    filterCategory={filterCategory}
+                    onFilterCategoryChange={setFilterCategory}
+                    filterDate={filterDate}
+                    onFilterDateChange={setFilterDate}
+                    onClearDateFilter={() => setFilterDate('')}
+                    onLoadSample={handleLoadSample}
+                    onClearAll={handleClearAll}
+                    onEdit={(tx) => {
+                      setEditingTransaction(tx);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    onDelete={handleDeleteTransaction}
+                  />
+                )}
+              </div>
+            </main>
+          </>
+        ) : (
+          <KadamSection
+            debts={debts}
+            loading={debtsLoading}
+            isSubmitting={isDebtSubmitting}
+            onCreateDebt={async (input: DebtInput) => {
+              if (!user) return false;
+              setIsDebtSubmitting(true);
+              try {
+                const created = await createDebt(user.id, input);
+                setDebts((prev) => [created, ...prev]);
+                showToast(
+                  input.debtType === 'receivable'
+                    ? 'കിട്ടാനുള്ള കടം രേഖപ്പെടുത്തി! (Saved)'
+                    : 'കൊടുക്കാനുള്ള കടം രേഖപ്പെടുത്തി! (Saved)',
+                  'success'
+                );
+                return true;
+              } catch (err) {
+                const msg = err instanceof Error ? err.message : 'സേവ് ചെയ്യുന്നതിൽ പിശക്';
+                showToast(`പിശക്: ${msg}`, 'danger');
+                return false;
+              } finally {
+                setIsDebtSubmitting(false);
+              }
+            }}
+            onUpdateDebt={async (id: string, input: DebtInput) => {
+              setIsDebtSubmitting(true);
+              try {
+                const updated = await updateDebt(id, input);
+                setDebts((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+                showToast('കടം കണക്ക് തിരുത്തി! (Updated)', 'success');
+                return true;
+              } catch (err) {
+                const msg = err instanceof Error ? err.message : 'തിരുത്തുന്നതിൽ പിശക്';
+                showToast(`പിശക്: ${msg}`, 'danger');
+                return false;
+              } finally {
+                setIsDebtSubmitting(false);
+              }
+            }}
+            onToggleStatus={async (id: string, nextStatus: DebtStatus) => {
+              try {
+                const updated = await updateDebtStatus(id, nextStatus);
+                setDebts((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+                showToast(
+                  nextStatus === 'settled'
+                    ? 'കടം തീർത്തതായി രേഖപ്പെടുത്തി! (Settled)'
+                    : 'കടം വീണ്ടും തീർക്കാനുള്ളതിലേക്ക് മാറ്റി! (Reopened)',
+                  'success'
+                );
+              } catch (err) {
+                const msg = err instanceof Error ? err.message : 'അപ്ഡേറ്റ് ചെയ്യുന്നതിൽ പിശക്';
+                showToast(`പിശക്: ${msg}`, 'danger');
+              }
+            }}
+            onDeleteDebt={async (id: string) => {
+              try {
+                await deleteDebtById(id);
+                setDebts((prev) => prev.filter((d) => d.id !== id));
+                showToast('കടം കണക്ക് നീക്കം ചെയ്തു (Deleted)', 'danger');
+              } catch (err) {
+                const msg = err instanceof Error ? err.message : 'നീക്കം ചെയ്യുന്നതിൽ പിശക്';
+                showToast(`പിശക്: ${msg}`, 'danger');
+              }
+            }}
+          />
+        )}
 
         <footer className="app-footer">
           <p>

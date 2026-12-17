@@ -30,6 +30,36 @@ export interface TransactionInput {
   note: string;
 }
 
+export type DebtType = 'receivable' | 'payable';
+export type DebtStatus = 'pending' | 'settled';
+
+export interface Debt {
+  id: string;
+  userId?: string;
+  debtType: DebtType;
+  personName: string;
+  amount: number;
+  date: string; // YYYY-MM-DD
+  dueDate?: string; // YYYY-MM-DD
+  note?: string;
+  status: DebtStatus;
+  settledAt?: number;
+  createdAt: number;
+}
+
+export interface DebtInput {
+  debtType: DebtType;
+  personName: string;
+  amount: number;
+  date: string;
+  dueDate?: string;
+  note: string;
+}
+
+export type DebtFilterType = 'all' | DebtType;
+export type DebtStatusFilter = 'all' | DebtStatus;
+export type AppTab = 'transactions' | 'kadam';
+
 export interface ToastNotification {
   id: string;
   message: string;
