@@ -1728,6 +1728,7 @@ body {
 @media (max-width: 520px) {
     .mode-tabs-bar {
         width: 100%;
+        flex-wrap: wrap;
     }
 
     .mode-tab {
@@ -1736,5 +1737,219 @@ body {
         padding: 0.6rem 0.75rem;
         font-size: 0.82rem;
     }
+}
+
+/* ==========================================================================
+   Monthly Selector Bar
+   ========================================================================== */
+.month-selector-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    padding: 0.85rem 1.15rem;
+    margin-bottom: 1.4rem;
+    border-radius: 16px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    backdrop-filter: blur(14px);
+    box-shadow: var(--shadow-sm);
+    flex-wrap: wrap;
+}
+
+.month-selector-info {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.month-selector-info svg {
+    color: var(--accent-primary);
+}
+
+.month-selector-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.month-nav-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    color: var(--text-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.month-nav-btn:hover {
+    border-color: var(--accent-primary);
+    background: var(--bg-card-hover);
+}
+
+.month-select {
+    padding: 0.5rem 0.9rem;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.month-select:focus {
+    outline: none;
+    border-color: var(--accent-primary);
+}
+
+.current-month-btn {
+    padding: 0.45rem 0.8rem;
+    border-radius: 999px;
+    border: 1px solid rgba(99, 102, 241, 0.35);
+    background: rgba(99, 102, 241, 0.14);
+    color: var(--accent-primary);
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.current-month-btn:hover {
+    background: var(--accent-primary);
+    color: #ffffff;
+}
+
+.auto-carry-badge {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.22rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.14);
+    color: var(--income-color);
+    border: 1px solid var(--income-border);
+}
+
+/* ==========================================================================
+   Debt Due Date Reminder Banner
+   ========================================================================== */
+.debt-reminder-banner {
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.4rem;
+    border-radius: 18px;
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.32);
+    backdrop-filter: blur(12px);
+}
+
+.debt-reminder-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.75rem;
+}
+
+.debt-reminder-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--warning-color);
+}
+
+.reminder-notif-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.38rem 0.75rem;
+    border-radius: 9px;
+    border: 1px solid rgba(245, 158, 11, 0.4);
+    background: rgba(245, 158, 11, 0.16);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.reminder-notif-btn:hover {
+    background: var(--warning-color);
+    color: #000000;
+}
+
+.debt-reminder-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+}
+
+.debt-reminder-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.4rem 0.75rem;
+    border-radius: 10px;
+    font-size: 0.78rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+}
+
+.debt-reminder-pill.overdue {
+    border-color: var(--expense-border);
+    background: var(--expense-bg);
+}
+
+.debt-reminder-pill.today {
+    border-color: rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.14);
+}
+
+.rem-person {
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.rem-type {
+    color: var(--text-secondary);
+    font-size: 0.72rem;
+}
+
+.rem-due {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--warning-color);
+}
+
+.debt-reminder-pill.overdue .rem-due {
+    color: var(--expense-color);
+}
+
+/* ==========================================================================
+   Savings Total Card
+   ========================================================================== */
+.savings-total-card {
+    background: linear-gradient(135deg, #059669 0%, #10b981 55%, #14b8a6 100%);
+    color: #ffffff;
+    border: none;
+    box-shadow: 0 10px 28px -5px rgba(16, 185, 129, 0.35);
+}
+
+.savings-total-card .card-label {
+    color: rgba(255, 255, 255, 0.88);
 }
 

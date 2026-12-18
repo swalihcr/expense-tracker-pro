@@ -19,6 +19,7 @@ export interface Transaction {
   date: string; // YYYY-MM-DD
   note?: string;
   createdAt: number;
+  isAutoCarryForward?: boolean;
 }
 
 export interface TransactionInput {
@@ -58,7 +59,24 @@ export interface DebtInput {
 
 export type DebtFilterType = 'all' | DebtType;
 export type DebtStatusFilter = 'all' | DebtStatus;
-export type AppTab = 'transactions' | 'kadam';
+export type AppTab = 'transactions' | 'kadam' | 'savings';
+
+export interface SavingsEntry {
+  id: string;
+  userId?: string;
+  title: string;
+  amount: number;
+  receivedMonth: string; // YYYY-MM
+  note?: string;
+  createdAt: number;
+}
+
+export interface SavingsInput {
+  title: string;
+  amount: number;
+  receivedMonth: string; // YYYY-MM
+  note: string;
+}
 
 export interface ToastNotification {
   id: string;

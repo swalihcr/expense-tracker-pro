@@ -11,11 +11,29 @@ import {
   Debt,
   DebtInput,
   DebtStatus,
+  SavingsEntry,
+  SavingsInput,
   AppTab,
 } from '@/types/expense';
-import { Wallet, HandCoins } from 'lucide-react';
+import {
+  Wallet,
+  HandCoins,
+  PiggyBank,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
 import { getDefaultSampleTransactions } from '@/data/categories';
-import { getTodayDateString } from '@/utils/formatters';
+import {
+  getTodayDateString,
+  getCurrentMonthString,
+  formatMonthYearLabel,
+  shiftMonthString,
+} from '@/utils/formatters';
+import {
+  computeMonthlyViewTransactions,
+  getAvailableMonthOptions,
+} from '@/utils/monthlyBalance';
 import { exportTransactionsToCsv } from '@/utils/exportCsv';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
 import {
@@ -33,6 +51,12 @@ import {
   updateDebtStatus,
   deleteDebtById,
 } from '@/lib/debtsService';
+import {
+  fetchUserSavings,
+  createSavings,
+  updateSavings,
+  deleteSavingsById,
+} from '@/lib/savingsService';
 import { useTheme } from '@/hooks/useTheme';
 import { Header } from '@/components/Header';
 import { SummaryCards } from '@/components/SummaryCards';
@@ -40,6 +64,7 @@ import { TransactionForm } from '@/components/TransactionForm';
 import { CategoryBreakdown } from '@/components/CategoryBreakdown';
 import { DailyTransactions } from '@/components/DailyTransactions';
 import { KadamSection } from '@/components/KadamSection';
+import { SavingsSection } from '@/components/SavingsSection';
 import { Toast } from '@/components/Toast';
 import { SupabaseSetupNotice } from '@/components/SupabaseSetupNotice';
 
@@ -51,14 +76,18 @@ export default function ExpenseTrackerPage() {
   const [authLoading, setAuthLoading] = useState(true);
   const [dataLoading, setDataLoading] = useState(false);
   const [debtsLoading, setDebtsLoading] = useState(false);
+  const [savingsLoading, setSavingsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDebtSubmitting, setIsDebtSubmitting] = useState(false);
+  const [isSavingsSubmitting, setIsSavingsSubmitting] = useState(false);
   const [user, setUser] = useState<User | null>(null);
 
   const [activeTab, setActiveTab] = useState<AppTab>('transactions');
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthString());
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [debts, setDebts] = useState<Debt[]>([]);
+  const [savings, setSavings] = useState<SavingsEntry[]>([]);
 
   // Filters state
   const [searchQuery, setSearchQuery] = useState('');
@@ -96,11 +125,36 @@ export default function ExpenseTrackerPage() {
     try {
       const rows = await fetchUserDebts();
       setDebts(rows);
+
+      // Show a toast reminder if any pending debt is due today or overdue
+      const todayStr = getTodayDateString(0);
+      const urgentCount = rows.filter(
+        (d) => d.status === 'pending' && Boolean(d.dueDate) && d.dueDate! <= todayStr
+      ).length;
+      if (urgentCount > 0) {
+        showToast(
+          `ഓർമ്മപ്പെടുത്തൽ: ${urgentCount} കടം (Debt) തീയതി ഇന്ന്/കഴിഞ്ഞു!`,
+          'danger'
+        );
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'കടം കണക്കുകൾ ലോഡ് ചെയ്യുന്നതിൽ പിശക്';
       showToast(`പിശക്: ${msg}`, 'danger');
     } finally {
       setDebtsLoading(false);
+    }
+  }, [showToast]);
+
+  const loadSavings = useCallback(async () => {
+    setSavingsLoading(true);
+    try {
+      const rows = await fetchUserSavings();
+      setSavings(rows);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'സേവിംഗ്സ് ലോഡ് ചെയ്യുന്നതിൽ പിശക്';
+      showToast(`പിശക്: ${msg}`, 'danger');
+    } finally {
+      setSavingsLoading(false);
     }
   }, [showToast]);
 
@@ -130,6 +184,7 @@ export default function ExpenseTrackerPage() {
       setAuthLoading(false);
       loadTransactions();
       loadDebts();
+      loadSavings();
     });
 
     const {
@@ -140,6 +195,7 @@ export default function ExpenseTrackerPage() {
         setUser(null);
         setTransactions([]);
         setDebts([]);
+        setSavings([]);
         router.replace('/login');
       } else {
         setUser(session.user);
@@ -150,7 +206,7 @@ export default function ExpenseTrackerPage() {
       active = false;
       subscription.unsubscribe();
     };
-  }, [configured, router, loadTransactions, loadDebts]);
+  }, [configured, router, loadTransactions, loadDebts, loadSavings]);
 
   // Logout Handler
   const handleLogout = async () => {
@@ -160,13 +216,22 @@ export default function ExpenseTrackerPage() {
     router.replace('/login');
   };
 
-  // Export to CSV
+  // Monthly filtered transactions + automatic previous month balance carry-forward
+  const monthlyTransactions = useMemo(() => {
+    return computeMonthlyViewTransactions(transactions, selectedMonth);
+  }, [transactions, selectedMonth]);
+
+  const monthOptions = useMemo(() => {
+    return getAvailableMonthOptions(transactions, selectedMonth);
+  }, [transactions, selectedMonth]);
+
+  // Export to CSV (exports selected month's view)
   const handleExportCsv = () => {
-    if (transactions.length === 0) {
+    if (monthlyTransactions.length === 0) {
       showToast('ഡൗൺലോഡ് ചെയ്യാൻ കണക്കുകൾ ഇല്ല!', 'danger');
       return;
     }
-    const success = exportTransactionsToCsv(transactions);
+    const success = exportTransactionsToCsv(monthlyTransactions);
     if (success) {
       showToast('CSV ഫയൽ ഡൗൺലോഡ് ചെയ്തു!', 'success');
     }
@@ -184,10 +249,18 @@ export default function ExpenseTrackerPage() {
           prev.map((t) => (t.id === updatedTx.id ? updatedTx : t))
         );
         setEditingTransaction(null);
+        const updatedMonth = updatedTx.date.slice(0, 7);
+        if (updatedMonth && updatedMonth !== selectedMonth) {
+          setSelectedMonth(updatedMonth);
+        }
         showToast('കണക്ക് വിജയകരമായി തിരുത്തി! (Updated)', 'success');
       } else {
         const createdTx = await createTransaction(user.id, data);
         setTransactions((prev) => [createdTx, ...prev]);
+        const createdMonth = createdTx.date.slice(0, 7);
+        if (createdMonth && createdMonth !== selectedMonth) {
+          setSelectedMonth(createdMonth);
+        }
         showToast(
           data.type === 'income'
             ? 'പുതിയ വരവ് ചേർത്തു! (Income added)'
@@ -265,7 +338,7 @@ export default function ExpenseTrackerPage() {
     setFilterCategory((prev) => (prev === catId ? 'all' : catId));
   };
 
-  // Summary Calculations
+  // Summary Calculations (for the selected month + carry forward)
   const { totalIncome, totalExpense, balance, todayExpense, incomeCount } = useMemo(() => {
     const todayStr = getTodayDateString(0);
     let inc = 0;
@@ -273,7 +346,7 @@ export default function ExpenseTrackerPage() {
     let todayExp = 0;
     let incCount = 0;
 
-    for (const tx of transactions) {
+    for (const tx of monthlyTransactions) {
       const amt = Number(tx.amount) || 0;
       if (tx.type === 'income') {
         inc += amt;
@@ -293,7 +366,7 @@ export default function ExpenseTrackerPage() {
       todayExpense: todayExp,
       incomeCount: incCount,
     };
-  }, [transactions]);
+  }, [monthlyTransactions]);
 
   // Header date text
   const currentDateText = useMemo(() => {
@@ -342,7 +415,7 @@ export default function ExpenseTrackerPage() {
           onLogout={handleLogout}
         />
 
-        {/* Mode Switcher Tabs: Varavu-Chelavu vs Kadam (Separate) */}
+        {/* Mode Switcher Tabs: Varavu-Chelavu | Debt | Savings */}
         <div className="mode-tabs-bar" role="tablist" aria-label="Dashboard Sections">
           <button
             type="button"
@@ -363,17 +436,83 @@ export default function ExpenseTrackerPage() {
             onClick={() => setActiveTab('kadam')}
           >
             <HandCoins size={17} />
-            <span>കടം (Kadam)</span>
+            <span>കടം (Debt)</span>
             {debts.filter((d) => d.status === 'pending').length > 0 && (
               <span className="mode-tab-badge">
                 {debts.filter((d) => d.status === 'pending').length}
               </span>
             )}
           </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'savings'}
+            className={`mode-tab ${activeTab === 'savings' ? 'active' : ''}`}
+            onClick={() => setActiveTab('savings')}
+          >
+            <PiggyBank size={17} />
+            <span>Savings</span>
+          </button>
         </div>
 
         {activeTab === 'transactions' ? (
           <>
+            {/* Monthly Filter / Selector Bar */}
+            <div className="month-selector-bar">
+              <div className="month-selector-info">
+                <Calendar size={18} />
+                <span>
+                  തിരഞ്ഞെടുത്ത മാസം: <strong>{formatMonthYearLabel(selectedMonth)}</strong>
+                </span>
+              </div>
+
+              <div className="month-selector-controls">
+                <button
+                  type="button"
+                  className="month-nav-btn"
+                  onClick={() => setSelectedMonth((m) => shiftMonthString(m, -1))}
+                  title="മുൻ മാസം (Previous Month)"
+                  aria-label="Previous Month"
+                >
+                  <ChevronLeft size={18} />
+                </button>
+
+                <select
+                  className="month-select"
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(e.target.value)}
+                  aria-label="Select Month and Year"
+                >
+                  {monthOptions.map((m) => (
+                    <option key={m} value={m}>
+                      {formatMonthYearLabel(m)}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  className="month-nav-btn"
+                  onClick={() => setSelectedMonth((m) => shiftMonthString(m, 1))}
+                  title="അടുത്ത മാസം (Next Month)"
+                  aria-label="Next Month"
+                >
+                  <ChevronRight size={18} />
+                </button>
+
+                {selectedMonth !== getCurrentMonthString() && (
+                  <button
+                    type="button"
+                    className="current-month-btn"
+                    onClick={() => setSelectedMonth(getCurrentMonthString())}
+                  >
+                    ഈ മാസം (Current)
+                  </button>
+                )}
+              </div>
+            </div>
+
             {/* Top Summary Cards */}
             <SummaryCards
               balance={balance}
@@ -381,7 +520,7 @@ export default function ExpenseTrackerPage() {
               totalExpense={totalExpense}
               todayExpense={todayExpense}
               incomeCount={incomeCount}
-              totalCount={transactions.length}
+              totalCount={monthlyTransactions.length}
             />
 
             {/* Main Content Grid */}
@@ -396,7 +535,7 @@ export default function ExpenseTrackerPage() {
                 />
 
                 <CategoryBreakdown
-                  transactions={transactions}
+                  transactions={monthlyTransactions}
                   selectedCategory={filterCategory}
                   onSelectCategory={handleSelectCategory}
                 />
@@ -413,7 +552,7 @@ export default function ExpenseTrackerPage() {
                   </section>
                 ) : (
                   <DailyTransactions
-                    transactions={transactions}
+                    transactions={monthlyTransactions}
                     searchQuery={searchQuery}
                     onSearchChange={setSearchQuery}
                     filterType={filterType}
@@ -435,7 +574,7 @@ export default function ExpenseTrackerPage() {
               </div>
             </main>
           </>
-        ) : (
+        ) : activeTab === 'kadam' ? (
           <KadamSection
             debts={debts}
             loading={debtsLoading}
@@ -496,6 +635,53 @@ export default function ExpenseTrackerPage() {
                 await deleteDebtById(id);
                 setDebts((prev) => prev.filter((d) => d.id !== id));
                 showToast('കടം കണക്ക് നീക്കം ചെയ്തു (Deleted)', 'danger');
+              } catch (err) {
+                const msg = err instanceof Error ? err.message : 'നീക്കം ചെയ്യുന്നതിൽ പിശക്';
+                showToast(`പിശക്: ${msg}`, 'danger');
+              }
+            }}
+          />
+        ) : (
+          <SavingsSection
+            savings={savings}
+            loading={savingsLoading}
+            isSubmitting={isSavingsSubmitting}
+            onCreateSavings={async (input: SavingsInput) => {
+              if (!user) return false;
+              setIsSavingsSubmitting(true);
+              try {
+                const created = await createSavings(user.id, input);
+                setSavings((prev) => [created, ...prev]);
+                showToast('സേവിംഗ്സ് ചേർത്തു! (Saved)', 'success');
+                return true;
+              } catch (err) {
+                const msg = err instanceof Error ? err.message : 'സേവ് ചെയ്യുന്നതിൽ പിശക്';
+                showToast(`പിശക്: ${msg}`, 'danger');
+                return false;
+              } finally {
+                setIsSavingsSubmitting(false);
+              }
+            }}
+            onUpdateSavings={async (id: string, input: SavingsInput) => {
+              setIsSavingsSubmitting(true);
+              try {
+                const updated = await updateSavings(id, input);
+                setSavings((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+                showToast('സേവിംഗ്സ് തിരുത്തി! (Updated)', 'success');
+                return true;
+              } catch (err) {
+                const msg = err instanceof Error ? err.message : 'തിരുത്തുന്നതിൽ പിശക്';
+                showToast(`പിശക്: ${msg}`, 'danger');
+                return false;
+              } finally {
+                setIsSavingsSubmitting(false);
+              }
+            }}
+            onDeleteSavings={async (id: string) => {
+              try {
+                await deleteSavingsById(id);
+                setSavings((prev) => prev.filter((s) => s.id !== id));
+                showToast('സേവിംഗ്സ് നീക്കം ചെയ്തു (Deleted)', 'danger');
               } catch (err) {
                 const msg = err instanceof Error ? err.message : 'നീക്കം ചെയ്യുന്നതിൽ പിശക്';
                 showToast(`പിശക്: ${msg}`, 'danger');

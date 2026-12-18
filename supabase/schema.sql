@@ -112,3 +112,54 @@ create policy "Users can delete their own debts"
   for delete
   to authenticated
   using (auth.uid() = user_id);
+
+-- ============================================================================
+-- 7. Create the savings table (Savings - കൈവശമുള്ള സേവിംഗ്സ്)
+-- Completely separate from main income/expense and debt
+-- ============================================================================
+create table if not exists public.savings (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references auth.users(id) on delete cascade not null default auth.uid(),
+  title text not null check (char_length(trim(title)) > 0),
+  amount numeric(12, 2) not null check (amount > 0),
+  received_month text not null, -- Format: YYYY-MM (e.g. 2026-12)
+  note text default '',
+  created_at timestamptz default now() not null
+);
+
+create index if not exists savings_user_month_idx
+  on public.savings (user_id, received_month desc, created_at desc);
+
+grant select, insert, update, delete on table public.savings to authenticated;
+grant all on table public.savings to service_role;
+
+alter table public.savings enable row level security;
+
+drop policy if exists "Users can view their own savings" on public.savings;
+create policy "Users can view their own savings"
+  on public.savings
+  for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "Users can insert their own savings" on public.savings;
+create policy "Users can insert their own savings"
+  on public.savings
+  for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users can update their own savings" on public.savings;
+create policy "Users can update their own savings"
+  on public.savings
+  for update
+  to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users can delete their own savings" on public.savings;
+create policy "Users can delete their own savings"
+  on public.savings
+  for delete
+  to authenticated
+  using (auth.uid() = user_id);

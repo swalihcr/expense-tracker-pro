@@ -285,22 +285,30 @@ export const DailyTransactions: React.FC<DailyTransactionsProps> = ({
                             {formatCurrency(tx.amount)}
                           </div>
                           <div className="tx-actions">
-                            <button
-                              type="button"
-                              className="tx-action-btn edit"
-                              onClick={() => onEdit(tx)}
-                              title="തിരുത്തുക (Edit)"
-                            >
-                              <Pencil size={15} />
-                            </button>
-                            <button
-                              type="button"
-                              className="tx-action-btn delete"
-                              onClick={() => onDelete(tx.id)}
-                              title="നീക്കം ചെയ്യുക (Delete)"
-                            >
-                              <Trash2 size={15} />
-                            </button>
+                            {tx.isAutoCarryForward ? (
+                              <span className="auto-carry-badge" title="മുൻ മാസത്തെ ബാലൻസ് സ്വയം ചേർത്തത്">
+                                Auto
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className="tx-action-btn edit"
+                                  onClick={() => onEdit(tx)}
+                                  title="തിരുത്തുക (Edit)"
+                                >
+                                  <Pencil size={15} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="tx-action-btn delete"
+                                  onClick={() => onDelete(tx.id)}
+                                  title="നീക്കം ചെയ്യുക (Delete)"
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>

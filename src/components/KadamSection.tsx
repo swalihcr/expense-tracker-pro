@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   HandCoins,
   ArrowUpRight,
@@ -18,6 +18,8 @@ import {
   PlusCircle,
   Inbox,
   Scale,
+  Bell,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   Debt,
@@ -61,6 +63,47 @@ export const KadamSection: React.FC<KadamSectionProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<DebtFilterType>('all');
   const [statusFilter, setStatusFilter] = useState<DebtStatusFilter>('pending');
+
+  // Browser Notification permission state
+  const [notifPermission, setNotifPermission] = useState<string>('default');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      setNotifPermission(Notification.permission);
+    }
+  }, []);
+
+  // Compute due-date reminders for pending debts
+  const dueReminders = useMemo(() => {
+    const today = getTodayDateString(0);
+    const d = new Date();
+    d.setDate(d.getDate() + 3);
+    const threeDaysLater = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+    return debts
+      .filter((item) => item.status === 'pending' && Boolean(item.dueDate) && item.dueDate! <= threeDaysLater)
+      .map((item) => {
+        const due = item.dueDate!;
+        const urgency: 'overdue' | 'today' | 'soon' =
+          due < today ? 'overdue' : due === today ? 'today' : 'soon';
+        return { ...item, urgency };
+      })
+      .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
+  }, [debts]);
+
+  const handleEnableNotifications = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    const perm = await Notification.requestPermission();
+    setNotifPermission(perm);
+    if (perm === 'granted' && dueReminders.length > 0) {
+      const first = dueReminders[0];
+      new Notification('കടം (Debt) Reminder', {
+        body: `${first.personName} - ${formatCurrency(first.amount)} (${
+          first.debtType === 'payable' ? 'കൊടുക്കാനുള്ളത്' : 'കിട്ടാനുള്ളത്'
+        }) Due: ${first.dueDate}`,
+      });
+    }
+  };
 
   const resetForm = () => {
     setEditingDebt(null);
@@ -184,8 +227,52 @@ export const KadamSection: React.FC<KadamSectionProps> = ({
 
   return (
     <>
+      {/* Due Date Reminder Banner */}
+      {dueReminders.length > 0 && (
+        <div className="debt-reminder-banner" role="alert">
+          <div className="debt-reminder-header">
+            <div className="debt-reminder-title">
+              <AlertTriangle size={18} />
+              <span>
+                കടം (Debt) ഓർമ്മപ്പെടുത്തൽ: {dueReminders.length} കണക്കുകൾ തീയതി എത്താറായി / കഴിഞ്ഞു!
+              </span>
+            </div>
+            {typeof window !== 'undefined' &&
+              'Notification' in window &&
+              notifPermission !== 'granted' && (
+                <button
+                  type="button"
+                  className="reminder-notif-btn"
+                  onClick={handleEnableNotifications}
+                >
+                  <Bell size={14} />
+                  <span>നോട്ടിഫിക്കേഷൻ അനുവദിക്കുക</span>
+                </button>
+              )}
+          </div>
+          <div className="debt-reminder-list">
+            {dueReminders.map((rem) => (
+              <div key={rem.id} className={`debt-reminder-pill ${rem.urgency}`}>
+                <span className="rem-person">{rem.personName}</span>
+                <span className="rem-type">
+                  {rem.debtType === 'payable' ? 'കൊടുക്കാനുള്ളത്' : 'കിട്ടാനുള്ളത്'}
+                </span>
+                <strong>{formatCurrency(rem.amount)}</strong>
+                <span className="rem-due">
+                  {rem.urgency === 'overdue'
+                    ? `സമയം കഴിഞ്ഞു (${rem.dueDate})`
+                    : rem.urgency === 'today'
+                    ? 'ഇന്ന് അവസാന തീയതി!'
+                    : `Due: ${rem.dueDate}`}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Kadam Summary Cards (Separate from Varavu-Chelavu) */}
-      <section className="summary-grid" aria-label="Kadam Summary">
+      <section className="summary-grid" aria-label="Debt Summary">
         {/* To Receive Card */}
         <div className="summary-card income-card">
           <div className="card-top">
@@ -226,7 +313,7 @@ export const KadamSection: React.FC<KadamSectionProps> = ({
         <div className="summary-card kadam-net-card">
           <div className="card-top">
             <div>
-              <span className="card-label">നെറ്റ് കടം (Net Kadam)</span>
+              <span className="card-label">നെറ്റ് കടം (Net Debt)</span>
               <h2 className="card-amount">{formatCurrency(netKadam)}</h2>
             </div>
             <div className="card-icon balance-icon">
@@ -254,8 +341,8 @@ export const KadamSection: React.FC<KadamSectionProps> = ({
                 {editingDebt ? <Pencil size={20} /> : <PlusCircle size={20} />}
                 <h3>
                   {editingDebt
-                    ? 'കടം തിരുത്തുക (Edit Kadam)'
-                    : 'പുതിയ കടം ചേർക്കുക (Add Kadam)'}
+                    ? 'കടം തിരുത്തുക (Edit Debt)'
+                    : 'പുതിയ കടം ചേർക്കുക (Add Debt)'}
                 </h3>
               </div>
               {editingDebt && (
@@ -398,8 +485,8 @@ export const KadamSection: React.FC<KadamSectionProps> = ({
                     <CheckCircle2 size={19} />
                     <span>
                       {editingDebt
-                        ? 'മാറ്റങ്ങൾ സേവ് ചെയ്യുക (Update Kadam)'
-                        : 'കടം രേഖപ്പെടുത്തുക (Save Kadam)'}
+                        ? 'മാറ്റങ്ങൾ സേവ് ചെയ്യുക (Update Debt)'
+                        : 'കടം രേഖപ്പെടുത്തുക (Save Debt)'}
                     </span>
                   </>
                 )}
@@ -414,7 +501,7 @@ export const KadamSection: React.FC<KadamSectionProps> = ({
             <div className="section-header history-header">
               <div className="section-title">
                 <HandCoins size={20} />
-                <h3>കടം കണക്കുകൾ (Kadam List)</h3>
+                <h3>കടം (Debt) കണക്കുകൾ</h3>
               </div>
               <span className="kadam-separate-tag">
                 വരവ്-ചെലവുമായി ബന്ധമില്ലാത്തത്
